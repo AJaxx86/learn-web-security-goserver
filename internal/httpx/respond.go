@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/bootdotdev/learn-web-security/internal/templates"
 	"github.com/bootdotdev/learn-web-security/internal/textutils"
@@ -14,8 +15,9 @@ func RespondWithError(responseWriter http.ResponseWriter, code int, message stri
 	message = textutils.StripANSI(message)
 	if code >= 500 {
 		fmt.Printf("Responding with error code %v, message: %v\n", code, message)
+		message = "The request failed. Try again, or return to the store."
 	}
-	RespondWithJSON(responseWriter, code, map[string]string{"error": message})
+	RespondWithJSON(responseWriter, code, map[string]string{"error":message})
 }
 
 func RespondWithJSON(responseWriter http.ResponseWriter, code int, payload any) {
@@ -28,6 +30,12 @@ func RespondWithJSON(responseWriter http.ResponseWriter, code int, payload any) 
 }
 
 func RespondWithErrorPage(responseWriter http.ResponseWriter, renderer *templates.Renderer, statusCode int, title, message string) error {
+	if statusCode >= 500 {
+		fmt.Fprintf(os.Stderr, "Responding with error code %v\n- Title: %v\n- Message: %v\n", statusCode, title, message)
+		title = "Something Went Wrong"
+		message = "The request failed. Try again, or return to the store."
+	}
+
 	return renderer.Render(responseWriter, statusCode, "error", templates.ErrorPage{
 		Title:      title,
 		StatusCode: statusCode,

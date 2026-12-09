@@ -33,11 +33,11 @@ type orderResponse struct {
 }
 
 type productResponse struct {
-	ID int64 `json:"id"`
-	Name string `json:"name"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
 	Description string `json:"description"`
-	ImagePath string `json:"image_path"`
-	PriceCents int64 `json:"price_cents"`
+	ImagePath   string `json:"image_path"`
+	PriceCents  int64  `json:"price_cents"`
 }
 
 type Handler struct {
