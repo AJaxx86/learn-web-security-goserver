@@ -1,0 +1,17 @@
+.env*
+
+.git/
+
+tmp/
+*.tmp
+
+*.log
+
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+data/bulk-tax-documents/
+
+data/uploads/*
+!data/uploads/mystery-shack-tax-exemption.pdf
