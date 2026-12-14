@@ -41,6 +41,7 @@ type Config struct {
 	MaxPublicProductResults    int
 	ActiveEncryptionKeyVersion string
 	EncryptionKeys             map[string][32]byte
+	TrustedProxyHops           int
 }
 
 type AttackerLabConfig struct {
@@ -126,6 +127,14 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		return Config{}, err
 	}
 
+	trustedProxyHops := 0
+	if value, err := getEnvSetting(environment, "TRUST_PROXY_HOPS"); err == nil && value != "" {
+		trustedProxyHops, err = parseNonNegativeInteger(value, "Trusted Proxy Hops")
+		if err != nil {
+			return Config{}, err
+		}
+	}
+
 	databasePath := environment["DATABASE_URL"]
 	if databasePath == "" {
 		databasePath = filepath.Join(workingDirectory, "data", defaultDatabaseFilename)
@@ -143,6 +152,7 @@ func Parse(environment map[string]string, workingDirectory string) (Config, erro
 		MaxPublicProductResults:    MaxPublicProductResults,
 		ActiveEncryptionKeyVersion: activeEncryptionKeyVersion,
 		EncryptionKeys:             encryptionKeys,
+		TrustedProxyHops:           trustedProxyHops,
 	}, nil
 }
 

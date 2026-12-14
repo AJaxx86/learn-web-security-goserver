@@ -58,6 +58,7 @@ func run(ctx context.Context) error {
 		PawPalAPIKey:            appConfig.PawPalAPIKey,
 		DownloadSigningKey:      appConfig.DownloadSigningKey,
 		AcornFulfillmentDelay:   appConfig.AcornFulfillmentDelay,
+		TrustedProxyHops:        appConfig.TrustedProxyHops,
 		DataDirectory:           filepath.Join(workingDirectory, "data"),
 		FixtureDirectory:        filepath.Join(workingDirectory, "data", "fixtures"),
 		TemplateDirectory:       filepath.Join(workingDirectory, "web", "templates"),
