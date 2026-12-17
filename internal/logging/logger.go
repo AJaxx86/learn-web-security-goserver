@@ -23,6 +23,13 @@ var sensitiveFields = map[string]struct{}{
 	"secret": {},
 	"adminNotes": {},
 	"storagePath": {},
+	"email": {},
+	"shippingName": {},
+	"shippingAddress": {},
+	"shippingCity": {},
+	"shippingRegion": {},
+	"shippingPostalCode": {},
+	"originalName": {},
 }
 
 func Open(filePath string) (*Logger, error) {

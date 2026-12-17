@@ -32,9 +32,9 @@ func Hash(password string) (string, error) {
 	derivedKey := argon2.IDKey([]byte(password), salt, argon2idIterations, argon2idMemoryKiB, argon2idParallelism, argon2idKeyLength)
 	return encodeArgon2idHash(argon2idHash{
 		version:     argon2.Version,
-		memoryKiB:   19 * 1024,
-		iterations:  2,
-		parallelism: 1,
+		memoryKiB:   argon2idMemoryKiB,
+		iterations:  argon2idIterations,
+		parallelism: argon2idParallelism,
 		salt:        salt,
 		derivedKey:  derivedKey,
 	}), nil
@@ -69,6 +69,20 @@ func Verify(password, encodedHash string) bool {
 	return subtle.ConstantTimeCompare(candidateHash[:], expectedHash) == 1
 }
 
-func NeedsRehash(string) bool {
+func NeedsRehash(encodedHash string) bool {
+	if _, ok := decodeLegacyHash(encodedHash); ok {
+		return true
+	}
+	parsed, ok := parseArgon2idHash(encodedHash)
+	if !ok {
+		return false
+	}
+	if parsed.iterations != argon2idIterations ||
+	parsed.memoryKiB != argon2idMemoryKiB ||
+	parsed.parallelism != argon2idParallelism ||
+	len(parsed.derivedKey) != argon2idKeyLength ||
+	parsed.version != argon2.Version {
+		return true
+	}
 	return false
 }
