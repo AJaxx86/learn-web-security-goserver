@@ -39,7 +39,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		}
 		nonce := base64.StdEncoding.EncodeToString(nonceBytes)
 		request = request.WithContext(httpx.WithCSPNonce(request.Context(), nonce))
-		
+
 		responseWriter.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		responseWriter.Header().Set("X-Content-Type-Options", "nosniff")
 		responseWriter.Header().Set("X-Frame-Options", "SAMEORIGIN")
@@ -50,7 +50,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		responseWriter.Header().Set("X-Download-Options", "noopen")
 		responseWriter.Header().Set("X-Permitted-Cross-Domain-Policies", "none")
 		responseWriter.Header().Set("X-XSS-Protection", "0")
-		
+
 		policy := "default-src 'self'; script-src 'self' 'nonce-" + httpx.CSPNonce(request.Context()) + "'; style-src 'self'; img-src 'self' data:; frame-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
 		responseWriter.Header().Set("Content-Security-Policy", policy)
 		next.ServeHTTP(responseWriter, request)
@@ -277,6 +277,12 @@ func clientIPKeyWithTrustedProxies(trustedProxyHops int) func(*http.Request) str
 			}
 		}
 		return clientIPKey(request)
+	}
+}
+
+func clientEmailKey() func(*http.Request) string {
+	return func(r *http.Request) string {
+		return strings.ToLower(strings.TrimSpace(r.PostForm.Get("email")))
 	}
 }
 

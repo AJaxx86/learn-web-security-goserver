@@ -144,13 +144,43 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
 	})
 	productsLimit := fixedWindowRateLimiter(rateLimitOptions{
-	    window:  time.Minute,
-	    maximum: 30,
-	    key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
-	    onLimit: func(w http.ResponseWriter, r *http.Request, state rateLimitState) {
-	        w.Header().Set("Access-Control-Allow-Origin", "*")
-	        httpx.RespondWithError(w, http.StatusTooManyRequests, "Too Many Requests")
-	    },
+		window:  time.Minute,
+		maximum: 30,
+		key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
+		onLimit: func(w http.ResponseWriter, r *http.Request, state rateLimitState) {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			httpx.RespondWithError(w, http.StatusTooManyRequests, "Too Many Requests")
+		},
+	})
+
+	sharedLimit := func(responseWriter http.ResponseWriter, r *http.Request, _ rateLimitState) {
+		if err := httpx.RespondWithErrorPage(responseWriter, renderer, http.StatusTooManyRequests, "Too Many Requests", "Try again later."); err != nil {
+			http.Error(responseWriter, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		}
+	}
+	loginSourceLimit := fixedWindowRateLimiter(rateLimitOptions{
+		window:  15 * time.Minute,
+		maximum: 20,
+		key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
+		onLimit: sharedLimit,
+	})
+	passwordResetSourceLimit := fixedWindowRateLimiter(rateLimitOptions{
+		window:  time.Hour,
+		maximum: 10,
+		key:     clientIPKeyWithTrustedProxies(options.TrustedProxyHops),
+		onLimit: sharedLimit,
+	})
+	loginAccountLimit := fixedWindowRateLimiter(rateLimitOptions{
+		window:  15 * time.Minute,
+		maximum: 5,
+		key:     clientEmailKey(),
+		onLimit: sharedLimit,
+	})
+	passwordResetAccountLimit := fixedWindowRateLimiter(rateLimitOptions{
+		window:  time.Hour,
+		maximum: 3,
+		key:     clientEmailKey(),
+		onLimit: sharedLimit,
 	})
 
 	dynamicMux := http.NewServeMux()
@@ -164,16 +194,30 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 	dynamicMux.HandleFunc("GET /api/integrations/warehouse/orders", apiHandler.WarehouseOrders)
 	dynamicMux.Handle("POST /products/{id}/reviews", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(reviewHandler.Create)))
 	dynamicMux.HandleFunc("GET /login", authenticationHandler.LoginPage)
-	dynamicMux.Handle("POST /login", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(authenticationHandler.Login)))
+	dynamicMux.Handle("POST /login", applyMiddleware(
+		http.HandlerFunc(authenticationHandler.Login),
+		loginSourceLimit,
+		parseForm(options.MaxRequestBodyBytes, renderer),
+		loginAccountLimit,
+	))
 	dynamicMux.HandleFunc("GET /login/totp", authenticationHandler.TOTPLoginPage)
-	dynamicMux.Handle("POST /login/totp", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(authenticationHandler.TOTPLogin)))
+	dynamicMux.Handle("POST /login/totp", applyMiddleware(
+		http.HandlerFunc(authenticationHandler.TOTPLogin),
+		loginSourceLimit,
+		parseForm(options.MaxRequestBodyBytes, renderer),
+	))
 	dynamicMux.HandleFunc("POST /login/totp/cancel", authenticationHandler.CancelTOTPLogin)
 	dynamicMux.HandleFunc("GET /signup", authenticationHandler.SignupPage)
 	dynamicMux.Handle("POST /signup", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(authenticationHandler.Signup)))
 	dynamicMux.HandleFunc("GET /recover-mfa", authenticationHandler.MFARecoveryPage)
 	dynamicMux.Handle("POST /recover-mfa", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(authenticationHandler.RecoverMFA)))
 	dynamicMux.HandleFunc("GET /password-reset", authenticationHandler.PasswordResetRequestPage)
-	dynamicMux.Handle("POST /password-reset", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(authenticationHandler.RequestPasswordReset)))
+	dynamicMux.Handle("POST /password-reset", applyMiddleware(
+		http.HandlerFunc(authenticationHandler.RequestPasswordReset),
+		passwordResetSourceLimit,
+		parseForm(options.MaxRequestBodyBytes, renderer),
+		passwordResetAccountLimit,
+	))
 	dynamicMux.HandleFunc("GET /password-reset/{token}", authenticationHandler.PasswordResetPage)
 	dynamicMux.Handle("POST /password-reset/{token}", parseForm(options.MaxRequestBodyBytes, renderer)(http.HandlerFunc(authenticationHandler.ResetPassword)))
 	dynamicMux.HandleFunc("POST /logout", authenticationHandler.Logout)
