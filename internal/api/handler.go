@@ -146,6 +146,17 @@ func (handler *Handler) WarehouseOrders(responseWriter http.ResponseWriter, requ
 	}
 	if key.Scope != "orders:read" {
 		httpx.RespondWithError(responseWriter, http.StatusForbidden, "missing api key scope")
+		return
+	}
+	quota, err := handler.apiStore.ConsumeQuota(request.Context(), key.ID)
+	if err != nil {
+		handler.internalError(responseWriter, request, err)
+		return
+	}
+	SetQuotaHeaders(responseWriter, quota)
+	if !quota.Allowed {
+		RespondWithQuotaExhausted(responseWriter, quota)
+		return
 	}
 	orders, err := handler.orderStore.ListAll(request.Context())
 	if err != nil {
@@ -161,6 +172,7 @@ func (handler *Handler) WarehouseOrders(responseWriter http.ResponseWriter, requ
 	httpx.RespondWithJSON(responseWriter, http.StatusOK, map[string]any{
 		"integration": "Warehouse Fulfillment Integration",
 		"orders":      responses,
+		"quota":       ToQuotaResponse(quota),
 	})
 }
 
