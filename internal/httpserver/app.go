@@ -36,6 +36,10 @@ const (
 	defaultUploadBytes            = 5 * 1024 * 1024
 	unboundedPublicProductResults = -1
 )
+const (
+	loadShedderCap   = 50
+	loadShedderDelay = 1
+)
 
 type Options struct {
 	AppOrigin               string
@@ -273,7 +277,7 @@ func New(database *sql.DB, logger *logging.Logger, options Options) (*Applicatio
 		}
 	})
 
-	dynamicHandler := rateLimit(validateRequestOrigin(options.AppOrigin, renderer)(dynamicMux))
+	dynamicHandler := LoadShedder(loadShedderCap, loadShedderDelay)(rateLimit(validateRequestOrigin(options.AppOrigin, renderer)(dynamicMux)))
 
 	mainMux := http.NewServeMux()
 	mainMux.HandleFunc("GET /health", func(responseWriter http.ResponseWriter, _ *http.Request) {

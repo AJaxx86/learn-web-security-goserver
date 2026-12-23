@@ -116,9 +116,25 @@ func validateRequestOrigin(trustedOrigin string, renderer *templates.Renderer) m
 	}
 }
 
-func LoadShedder(_ int, _ int) func(http.Handler) http.Handler {
+func LoadShedder(maxInFlight int, delay int) func(http.Handler) http.Handler {
+	if maxInFlight <= 0 || delay <= 0 {
+		panic("cap and delay must be positive")
+	}
+	slots := make(chan struct{}, maxInFlight)
 	return func(next http.Handler) http.Handler {
-		return next
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-In-Flight-Limit", strconv.Itoa(maxInFlight))
+			select {
+			case slots <- struct{}{}:
+				defer func() {
+					<-slots
+				}()
+				next.ServeHTTP(w, r)
+			default:
+				w.Header().Set("Retry-After", strconv.Itoa(delay))
+				httpx.RespondWithJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Service is at capacity"})
+			}
+		})
 	}
 }
 
@@ -126,7 +142,7 @@ func SearchThrottle(renderer *templates.Renderer) func(http.Handler) http.Handle
 	return fixedWindowRateLimiter(rateLimitOptions{
 		window:  time.Second,
 		maximum: 5,
-		key:     func(_ *http.Request) string {
+		key: func(_ *http.Request) string {
 			return "search-throttle"
 		},
 		onLimit: func(w http.ResponseWriter, _ *http.Request, _ rateLimitState) {
